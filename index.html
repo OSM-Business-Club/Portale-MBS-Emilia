@@ -5060,8 +5060,11 @@ function renderIscritti() {
         onchange="updateIscritto(${globalIdx},'partner',this.value)"></td>
       <td><input class="td-input" type="text" value="${escHtml(isc.consulente||'')}" style="min-width:160px;"
         onchange="updateIscritto(${globalIdx},'consulente',this.value)"></td>
-      <td><input class="td-input" type="text" value="${escHtml(isc.nome||'')}"
-        onchange="updateIscritto(${globalIdx},'nome',this.value)"></td>
+      <td><div style="display:flex;align-items:center;gap:3px;">
+        <input class="td-input" type="text" value="${escHtml(isc.nome||'')}"
+          onchange="updateIscritto(${globalIdx},'nome',this.value)">
+        ${(isc.nome||isc.cognome) ? `<button class="btn-apri-scheda" data-nome="${escHtml(isc.nome||'')}" data-cognome="${escHtml(isc.cognome||'')}" data-azienda="${escHtml(isc.azienda||'')}" data-consulente="${escHtml(isc.consulente||'')}" onclick="openSchedaClienteDirect(this)" title="Scheda cliente" aria-label="Apri scheda cliente"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg></button><button class="btn-apri-scheda" data-nome="${escHtml(isc.nome||'')}" data-cognome="${escHtml(isc.cognome||'')}" data-azienda="${escHtml(isc.azienda||'')}" data-consulente="${escHtml(isc.consulente||'')}" onclick="generaSchedaCartellina(this.dataset.nome, this.dataset.cognome, this.dataset.azienda, this.dataset.consulente)" title="Compila scheda cartellina PDF" aria-label="Compila scheda cartellina PDF"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></button>` : ''}
+      </div></td>
       <td><input class="td-input" type="text" value="${escHtml(isc.cognome||'')}"
         onchange="updateIscritto(${globalIdx},'cognome',this.value)"></td>
       <td><input class="td-input" type="text" value="${escHtml(isc.azienda||'')}" style="min-width:160px;"
@@ -7243,7 +7246,7 @@ function renderDebriefing() {
         return _anelloSvgME(_nF, _tot, 28, 3);
       })();
       rows += `<tr style="${rowStyle}" id="dbrow-${idx}">
-        <td style="font-weight:600;"><button class="scheda-link" data-nome="${escHtml(d.nome||'')}" data-cognome="${escHtml(d.cognome||'')}" data-azienda="${escHtml(d.azienda||'')}" data-consulente="" onclick="openSchedaClienteDirect(this)">${escHtml(d.cognome || '—')}</button></td>
+        <td style="font-weight:600;"><button class="scheda-link" data-nome="${escHtml(d.nome||'')}" data-cognome="${escHtml(d.cognome||'')}" data-azienda="${escHtml(d.azienda||'')}" data-consulente="" onclick="openSchedaClienteDirect(this)">${escHtml(d.cognome || '—')}</button> <button class="btn-apri-scheda" data-nome="${escHtml(d.nome||'')}" data-cognome="${escHtml(d.cognome||'')}" data-azienda="${escHtml(d.azienda||'')}" data-consulente="" onclick="generaSchedaCartellina(this.dataset.nome, this.dataset.cognome, this.dataset.azienda, this.dataset.consulente)" title="Compila scheda cartellina PDF" aria-label="Compila scheda cartellina PDF"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></button></td>
         <td><button class="scheda-link" data-nome="${escHtml(d.nome||'')}" data-cognome="${escHtml(d.cognome||'')}" data-azienda="${escHtml(d.azienda||'')}" data-consulente="" onclick="openSchedaClienteDirect(this)">${escHtml(d.nome || '—')}</button></td>
         <td style="font-size:0.78rem;color:var(--testo-muted);">${escHtml(d.azienda || '')}</td>
         <td style="color:var(--testo-muted);font-style:italic;font-size:0.8rem;max-width:200px;white-space:pre-wrap;">${notePrev}</td>
@@ -11027,6 +11030,14 @@ function generaSchedaCartellina(nome, cognome, azienda, consulente) {
   const valori = {};
   Object.keys(fatAz).forEach(a => { if (/^\d{4}$/.test(a)) valori[a] = getStatMesi('fatturato', azienda, parseInt(a, 10)); });
   const nomeCompleto = ((nome || '') + ' ' + (cognome || '')).trim();
+  // consulente mancante (es. dal Debriefing): lo prende dall'iscrizione più recente della cliente
+  if (!consulente) {
+    const k = ((nome || '').trim() + '|' + (cognome || '').trim() + '|' + (azienda || '').trim()).toLowerCase();
+    const ed = state.edizioni || [];
+    const rec = (state.iscritti || []).filter(i => _iscKeyME(i) === k && i.consulente)
+      .sort((a, b) => ed.indexOf(b.edition || b.edizione) - ed.indexOf(a.edition || a.edizione))[0];
+    if (rec) consulente = rec.consulente;
+  }
   sccScaricaPdf({ imprenditore: nomeCompleto, azienda: azienda, consulente: consulente, valori: valori }, sccNomeFile(nomeCompleto));
 }
 </script>
