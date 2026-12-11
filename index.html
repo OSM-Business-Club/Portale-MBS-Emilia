@@ -11071,6 +11071,479 @@ function generaSchedaCartellina(nome, cognome, azienda, consulente) {
 })();
 </script>
 <!-- ===== FINE BARRA SCORREVOLE ===== -->
+<!-- ===== MODULO COMUNE AB / MBS EMILIA (2026-12-11): SPEAKER ===== -->
+<style>
+  #nav-speaker.spk-nascosto { display: none !important; }
+  .spk-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:18px; }
+  .spk-toolbar label { font-size:0.75rem; font-weight:600; color:var(--testo-muted); text-transform:uppercase; letter-spacing:0.07em; }
+  .spk-toolbar .spk-azioni { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
+  .spk-toolbar .btn { padding:8px 14px; font-size:0.82rem; }
+  .spk-sel, .spk-in, .spk-ta {
+    background:var(--input-bg); border:1px solid var(--input-border); color:var(--testo-chiaro);
+    padding:7px 10px; border-radius:8px; font-size:0.84rem; outline:none; font-family:inherit; width:100%;
+  }
+  .spk-sel option { color:#1a1a1a; }
+  .spk-toolbar .spk-sel { width:auto; }
+  .spk-in:focus, .spk-ta:focus, .spk-sel:focus { border-color:var(--rosa); }
+  .spk-in[type="time"] { width:92px; padding:6px 6px; }
+  .spk-in[type="date"] { width:160px; }
+  .spk-ta { resize:vertical; min-height:38px; }
+  .spk-card { background:var(--card-bg); border:1px solid var(--card-border); border-radius:14px; overflow:hidden; margin-bottom:22px; }
+  .spk-card-head { padding:14px 18px; border-bottom:1px solid var(--card-border); display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .spk-card-head h3 { font-size:1rem; font-weight:700; color:var(--testo-chiaro); margin:0; }
+  .spk-card-head .spk-sub { font-size:0.78rem; color:var(--testo-muted); }
+  .spk-card-body { padding:16px 18px; }
+  table.spk-tab { width:100%; border-collapse:collapse; }
+  table.spk-tab th { padding:10px 12px; text-align:left; font-size:0.7rem; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:var(--rosa); white-space:nowrap; background:var(--rosa-light); border-bottom:1px solid var(--rosa-border); }
+  table.spk-tab td { padding:9px 12px; font-size:0.83rem; border-bottom:1px solid rgba(128,128,128,0.12); vertical-align:top; color:var(--testo-chiaro); }
+  table.spk-tab tr:last-child td { border-bottom:none; }
+  table.spk-cal tbody tr { cursor:pointer; }
+  table.spk-cal tbody tr:hover td { background:var(--rosa-light); }
+  table.spk-cal tbody tr.spk-attiva td { background:var(--rosa-light); }
+  table.spk-cal tbody tr.spk-attiva td:first-child { box-shadow:inset 3px 0 0 var(--rosa); }
+  .spk-mese { font-weight:700; white-space:nowrap; }
+  .spk-muted { color:var(--testo-muted); font-size:0.78rem; }
+  .spk-vuoto { color:var(--testo-muted); font-style:italic; font-size:0.8rem; }
+  .spk-chip { display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:20px; font-size:0.74rem; font-weight:600; margin:2px 4px 2px 0; border:1px solid transparent; white-space:nowrap; }
+  .spk-chip::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; }
+  .spk-st-confermato { color:var(--success); background:rgba(61,191,138,0.12); border-color:rgba(61,191,138,0.35); }
+  .spk-st-trattativa { color:var(--oro); background:rgba(212,168,67,0.12); border-color:rgba(212,168,67,0.35); }
+  .spk-st-ipotesi { color:var(--testo-muted); background:rgba(143,168,184,0.12); border-color:rgba(143,168,184,0.35); }
+  .spk-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap:14px 18px; }
+  .spk-campo label { display:block; font-size:0.7rem; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; color:var(--testo-muted); margin-bottom:5px; }
+  .spk-campo.spk-spunto label { color:var(--oro); }
+  .spk-campo .spk-aiuto { font-size:0.72rem; color:var(--testo-muted); margin-top:4px; }
+  .spk-date { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .spk-date span { font-size:0.75rem; color:var(--testo-muted); }
+  .spk-fascia { display:flex; align-items:center; gap:6px; white-space:nowrap; }
+  .spk-avviso { margin-top:5px; font-size:0.72rem; color:var(--danger); font-weight:600; }
+  .spk-titolo-sez { font-size:0.8rem; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; color:var(--rosa); margin:22px 0 10px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  .spk-giorno-tit { font-size:0.78rem; font-weight:700; color:var(--testo-chiaro); padding:10px 12px 6px; }
+  .spk-import { display:none; margin-bottom:22px; }
+  .spk-import.aperto { display:block; }
+  .spk-import textarea { min-height:190px; font-family:ui-monospace, Consolas, monospace; font-size:0.8rem; }
+  .spk-scroll { overflow-x:auto; }
+  .spk-del { padding:4px 9px !important; font-size:0.75rem !important; }
+</style>
+<script>
+(function() {
+  // ---------- Contesto del portale ----------
+  var SESS_KEY = (typeof AUTH_KEYS !== 'undefined' && AUTH_KEYS.session) ? AUTH_KEYS.session : '';
+  var PROGETTO = SESS_KEY.indexOf('ab_') === 0 ? 'Academy Beauty'
+               : SESS_KEY.indexOf('mbse_') === 0 ? 'MBS Emilia' : 'Portale OSM';
+  var DUE_GIORNI = PROGETTO === 'MBS Emilia';
+
+  var MESI = ['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
+  var GSETT = ['dom','lun','mar','mer','gio','ven','sab'];
+  var STATI = [
+    { v: 'confermato', t: 'Confermato' },
+    { v: 'trattativa', t: 'In trattativa' },
+    { v: 'ipotesi',    t: 'Ipotesi' }
+  ];
+  // Calendario già noto, proposto nel riquadro "Carica calendario" (si può cambiare prima di applicarlo)
+  var CALENDARIO_PROPOSTO = DUE_GIORNI ? [
+    '21-22 Gennaio 2027', '16-17 Febbraio 2027', '25-26 Marzo 2027', '20-21 Aprile 2027',
+    '18-19 Maggio 2027', '17-18 Giugno 2027', '20-21 Luglio 2027', '24-25 Agosto 2027',
+    '16-17 Settembre 2027', '21-22 Ottobre 2027', '16-17 Novembre 2027', '16-17 Dicembre 2027'
+  ].join('\n') : '';
+
+  function sessione() {
+    try { var v = sessionStorage.getItem(SESS_KEY); return v ? JSON.parse(v) : null; } catch (e) { return null; }
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#39;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function nuovoId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function salva() { try { save(); } catch (e) { console.error('[Speaker] salvataggio', e); } }
+  function avvisa(msg) { try { toast(msg); } catch (e) {} }
+
+  // ---------- Dati ----------
+  // state.speaker = { edizioni: { 'Gennaio 2027': { nome, temaOsm, data1, data2, note, lista:[{id,nome,azienda,argomento,giorno,dalle,alle,stato,note}] } } }
+  function archivio() {
+    if (!state.speaker || typeof state.speaker !== 'object') state.speaker = {};
+    if (!state.speaker.edizioni || typeof state.speaker.edizioni !== 'object') state.speaker.edizioni = {};
+    return state.speaker.edizioni;
+  }
+  function leggiEd(nome) { var a = (state.speaker && state.speaker.edizioni) || {}; return a[nome] || null; }
+  function edizione(nome) {
+    var a = archivio();
+    if (!a[nome]) a[nome] = { nome: '', temaOsm: '', data1: '', data2: '', note: '', lista: [] };
+    if (!Array.isArray(a[nome].lista)) a[nome].lista = [];
+    return a[nome];
+  }
+
+  function annoDi(nome) { var m = /(\d{4})\s*$/.exec(nome || ''); return m ? parseInt(m[1], 10) : null; }
+  function anniDisponibili() {
+    var anni = {};
+    var oggi = new Date().getFullYear();
+    [oggi - 1, oggi, oggi + 1].forEach(function(a) { anni[a] = true; });
+    (state.edizioni || []).forEach(function(e) { var a = annoDi(e); if (a) anni[a] = true; });
+    Object.keys((state.speaker && state.speaker.edizioni) || {}).forEach(function(e) { var a = annoDi(e); if (a) anni[a] = true; });
+    return Object.keys(anni).map(Number).sort();
+  }
+
+  function fmtData(iso) {
+    if (!iso) return '';
+    var p = iso.split('-'); if (p.length !== 3) return iso;
+    var d = new Date(+p[0], +p[1] - 1, +p[2]);
+    return GSETT[d.getDay()] + ' ' + (+p[2]);
+  }
+  function fmtDate(ed) {
+    if (!ed || !ed.data1) return '';
+    return fmtData(ed.data1) + (DUE_GIORNI && ed.data2 ? ' – ' + fmtData(ed.data2) : '');
+  }
+  function minuti(hhmm) { var m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; }
+  function ordinaLista(lista) {
+    return lista.slice().sort(function(a, b) {
+      var ga = DUE_GIORNI ? (a.giorno || 'G1') : 'G1', gb = DUE_GIORNI ? (b.giorno || 'G1') : 'G1';
+      if (ga !== gb) return ga < gb ? -1 : 1;
+      var ma = minuti(a.dalle), mb = minuti(b.dalle);
+      if (ma == null && mb == null) return 0;
+      if (ma == null) return 1;
+      if (mb == null) return -1;
+      return ma - mb;
+    });
+  }
+  // Interventi nella stessa giornata con orari che si accavallano
+  function sovrapposizioni(lista) {
+    var out = {};
+    lista.forEach(function(a) {
+      var a1 = minuti(a.dalle), a2 = minuti(a.alle);
+      if (a1 == null || a2 == null) return;
+      lista.forEach(function(b) {
+        if (a === b) return;
+        if (DUE_GIORNI && (a.giorno || 'G1') !== (b.giorno || 'G1')) return;
+        var b1 = minuti(b.dalle), b2 = minuti(b.alle);
+        if (b1 == null || b2 == null) return;
+        if (a1 < b2 && b1 < a2) { (out[a.id] = out[a.id] || []).push(b.nome || 'altro speaker'); }
+      });
+    });
+    return out;
+  }
+
+  // ---------- Pagina e pulsante di navigazione ----------
+  var navRif = document.getElementById('nav-debriefing') || document.getElementById('nav-statistiche');
+  if (navRif && !document.getElementById('nav-speaker')) {
+    var nb = document.createElement('button');
+    nb.className = 'nav-btn';
+    nb.id = 'nav-speaker';
+    nb.textContent = 'Speaker';
+    nb.setAttribute('onclick', "showPage('speaker')");
+    navRif.parentNode.insertBefore(nb, navRif.nextSibling);
+  }
+
+  var pageRif = document.getElementById('page-debriefing') || document.getElementById('page-statistiche');
+  if (pageRif && !document.getElementById('page-speaker')) {
+    var pg = document.createElement('div');
+    pg.className = 'page';
+    pg.id = 'page-speaker';
+    pg.innerHTML =
+      '<div class="section-wrap">' +
+        '<div class="section-header">' +
+          '<div>' +
+            '<div class="section-title">Speaker <span>' + esc(PROGETTO) + '</span></div>' +
+            '<div class="section-subtitle">Calendario delle edizioni, nome dell\'edizione e speaker con fascia oraria e stato</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="spk-toolbar">' +
+          '<label for="spk-anno">Anno</label>' +
+          '<select class="spk-sel" id="spk-anno"></select>' +
+          '<div class="spk-azioni">' +
+            '<button class="btn btn-outline" type="button" data-azione="apri-import">Carica calendario</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="spk-card spk-import" id="spk-import">' +
+          '<div class="spk-card-head"><h3>Carica calendario</h3><span class="spk-sub">Una riga per edizione, ad esempio: ' +
+            (DUE_GIORNI ? '<b>21-22 Gennaio 2027</b>' : '<b>21 Gennaio 2027</b>') +
+            '. Vengono aggiornate solo le date: nomi, temi e speaker già inseriti restano.</span></div>' +
+          '<div class="spk-card-body">' +
+            '<textarea class="spk-ta" id="spk-import-testo" placeholder="' + (DUE_GIORNI ? '21-22 Gennaio 2027&#10;16-17 Febbraio 2027' : '21 Gennaio 2027&#10;16 Febbraio 2027') + '"></textarea>' +
+            '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">' +
+              '<button class="btn btn-primary" type="button" data-azione="applica-import">Applica calendario</button>' +
+              '<button class="btn btn-ghost" type="button" data-azione="chiudi-import">Annulla</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="spk-card">' +
+          '<div class="spk-card-head"><h3 id="spk-cal-titolo">Calendario</h3><span class="spk-sub">Clicca su un mese per inserire nome dell\'edizione, tema OSM e speaker</span></div>' +
+          '<div class="spk-scroll"><table class="spk-tab spk-cal"><thead><tr>' +
+            '<th>Mese</th><th>' + (DUE_GIORNI ? 'Giornate' : 'Giornata') + '</th><th>Nome edizione</th><th>Tema OSM Nazionale <span style="text-transform:none;letter-spacing:0;font-weight:500;">(spunto)</span></th><th>Speaker</th>' +
+          '</tr></thead><tbody id="spk-cal-body"></tbody></table></div>' +
+        '</div>' +
+        '<div class="spk-card" id="spk-dettaglio"></div>' +
+      '</div>';
+    pageRif.parentNode.insertBefore(pg, pageRif.nextSibling);
+  }
+
+  var annoScelto = null, meseScelto = null;
+
+  function aggiornaVisibilitaNav() {
+    var b = document.getElementById('nav-speaker');
+    if (!b) return;
+    var s = sessione();
+    var consentito = !s || s.ruolo === 'admin' || s.ruolo === 'pm';
+    b.classList.toggle('spk-nascosto', !consentito);
+  }
+  aggiornaVisibilitaNav();
+
+  var _showPagePrima = window.showPage;
+  window.showPage = function(name) {
+    aggiornaVisibilitaNav();
+    if (name !== 'speaker') return _showPagePrima.apply(this, arguments);
+    var s = sessione();
+    if (s && s.ruolo !== 'admin' && s.ruolo !== 'pm') return _showPagePrima.call(this, s.ruolo === 'consulente' ? 'iscritti' : 'home');
+    document.querySelectorAll('.page').forEach(function(p) { p.classList.remove('active'); });
+    document.querySelectorAll('.nav-btn').forEach(function(b) { b.classList.remove('active'); });
+    document.getElementById('page-speaker').classList.add('active');
+    document.getElementById('nav-speaker').classList.add('active');
+    renderSpeaker();
+    window.scrollTo(0, 0);
+  };
+
+  // ---------- Disegno ----------
+  function renderSpeaker() {
+    var anni = anniDisponibili();
+    if (annoScelto == null) {
+      var aEd = annoDi(state.edition);
+      annoScelto = aEd && anni.indexOf(aEd) >= 0 ? aEd : new Date().getFullYear();
+    }
+    if (meseScelto == null) {
+      var m = MESI.indexOf(String(state.edition || '').split(' ')[0]);
+      meseScelto = (annoDi(state.edition) === annoScelto && m >= 0) ? m : 0;
+    }
+    var selAnno = document.getElementById('spk-anno');
+    selAnno.innerHTML = anni.map(function(a) { return '<option value="' + a + '"' + (a === annoScelto ? ' selected' : '') + '>' + a + '</option>'; }).join('');
+    renderCalendario();
+    renderDettaglio();
+  }
+
+  function chipSpeaker(sp) {
+    var st = STATI.filter(function(x) { return x.v === sp.stato; })[0] || STATI[2];
+    return '<span class="spk-chip spk-st-' + st.v + '" title="' + esc(st.t) + '">' + esc(sp.nome || 'Senza nome') + '</span>';
+  }
+
+  function renderCalendario() {
+    document.getElementById('spk-cal-titolo').textContent = 'Calendario ' + annoScelto;
+    var righe = MESI.map(function(mese, i) {
+      var nomeEd = mese + ' ' + annoScelto;
+      var ed = leggiEd(nomeEd);
+      var lista = ed ? ordinaLista(ed.lista || []) : [];
+      return '<tr data-azione="scegli-mese" data-mese="' + i + '"' + (i === meseScelto ? ' class="spk-attiva"' : '') + '>' +
+        '<td class="spk-mese">' + mese + '</td>' +
+        '<td>' + (ed && ed.data1 ? esc(fmtDate(ed)) : '<span class="spk-vuoto">da inserire</span>') + '</td>' +
+        '<td>' + (ed && ed.nome ? '<b>' + esc(ed.nome) + '</b>' : '<span class="spk-vuoto">—</span>') + '</td>' +
+        '<td class="spk-muted">' + (ed && ed.temaOsm ? esc(ed.temaOsm) : '—') + '</td>' +
+        '<td>' + (lista.length ? lista.map(chipSpeaker).join('') : '<span class="spk-vuoto">nessuno</span>') + '</td>' +
+      '</tr>';
+    });
+    document.getElementById('spk-cal-body').innerHTML = righe.join('');
+  }
+
+  function selStato(sp) {
+    return '<select class="spk-sel" data-campo="stato" data-id="' + esc(sp.id) + '">' +
+      STATI.map(function(x) { return '<option value="' + x.v + '"' + (sp.stato === x.v ? ' selected' : '') + '>' + x.t + '</option>'; }).join('') +
+    '</select>';
+  }
+
+  function rigaSpeaker(sp, sovr) {
+    var avviso = sovr[sp.id] ? '<div class="spk-avviso">Orario sovrapposto con: ' + esc(sovr[sp.id].join(', ')) + '</div>' : '';
+    return '<tr>' +
+      '<td style="min-width:200px;"><input class="spk-in" type="text" data-campo="nome" data-id="' + esc(sp.id) + '" value="' + esc(sp.nome) + '" placeholder="Nome e cognome"></td>' +
+      '<td style="min-width:160px;"><input class="spk-in" type="text" data-campo="azienda" data-id="' + esc(sp.id) + '" value="' + esc(sp.azienda) + '" placeholder="Azienda / ruolo"></td>' +
+      '<td style="min-width:190px;"><input class="spk-in" type="text" data-campo="argomento" data-id="' + esc(sp.id) + '" value="' + esc(sp.argomento) + '" placeholder="Argomento dell\'intervento"></td>' +
+      (DUE_GIORNI ? '<td style="min-width:132px;"><select class="spk-sel" data-campo="giorno" data-id="' + esc(sp.id) + '">' +
+        '<option value="G1"' + ((sp.giorno || 'G1') === 'G1' ? ' selected' : '') + '>Giorno 1</option>' +
+        '<option value="G2"' + (sp.giorno === 'G2' ? ' selected' : '') + '>Giorno 2</option></select></td>' : '') +
+      '<td><div class="spk-fascia">' +
+        '<input class="spk-in" type="time" data-campo="dalle" data-id="' + esc(sp.id) + '" value="' + esc(sp.dalle) + '">' +
+        '<span class="spk-muted">–</span>' +
+        '<input class="spk-in" type="time" data-campo="alle" data-id="' + esc(sp.id) + '" value="' + esc(sp.alle) + '">' +
+      '</div>' + avviso + '</td>' +
+      '<td style="min-width:140px;">' + selStato(sp) + '</td>' +
+      '<td style="min-width:170px;"><textarea class="spk-ta" rows="1" data-campo="note" data-id="' + esc(sp.id) + '" placeholder="Note">' + esc(sp.note) + '</textarea></td>' +
+      '<td><button class="btn btn-danger spk-del" type="button" data-azione="elimina-speaker" data-id="' + esc(sp.id) + '" title="Elimina speaker">&#10005;</button></td>' +
+    '</tr>';
+  }
+
+  function intestazioneSpeaker() {
+    return '<thead><tr><th>Speaker</th><th>Azienda / ruolo</th><th>Argomento</th>' + (DUE_GIORNI ? '<th>Giorno</th>' : '') +
+      '<th>Fascia oraria</th><th>Stato</th><th>Note</th><th></th></tr></thead>';
+  }
+
+  function renderDettaglio() {
+    var box = document.getElementById('spk-dettaglio');
+    var nomeEd = MESI[meseScelto] + ' ' + annoScelto;
+    var ed = leggiEd(nomeEd) || { nome: '', temaOsm: '', data1: '', data2: '', note: '', lista: [] };
+    var lista = ordinaLista(ed.lista || []);
+    var sovr = sovrapposizioni(lista);
+    var conta = { confermato: 0, trattativa: 0, ipotesi: 0 };
+    lista.forEach(function(s) { if (conta[s.stato] != null) conta[s.stato]++; });
+
+    var tabella;
+    if (!lista.length) {
+      tabella = '<div class="spk-vuoto" style="padding:6px 0 2px;">Nessuno speaker per questa edizione. Clicca «+ Aggiungi speaker».</div>';
+    } else if (DUE_GIORNI) {
+      tabella = ['G1', 'G2'].map(function(g) {
+        var parte = lista.filter(function(s) { return (s.giorno || 'G1') === g; });
+        if (!parte.length) return '';
+        var data = g === 'G1' ? ed.data1 : ed.data2;
+        return '<div class="spk-giorno-tit">' + (g === 'G1' ? 'Giorno 1' : 'Giorno 2') + (data ? ' · ' + esc(fmtData(data)) + ' ' + MESI[meseScelto].toLowerCase() : '') + '</div>' +
+          '<div class="spk-scroll"><table class="spk-tab">' + intestazioneSpeaker() + '<tbody>' + parte.map(function(s) { return rigaSpeaker(s, sovr); }).join('') + '</tbody></table></div>';
+      }).join('');
+    } else {
+      tabella = '<div class="spk-scroll"><table class="spk-tab">' + intestazioneSpeaker() + '<tbody>' + lista.map(function(s) { return rigaSpeaker(s, sovr); }).join('') + '</tbody></table></div>';
+    }
+
+    box.innerHTML =
+      '<div class="spk-card-head"><h3>' + esc(nomeEd) + '</h3>' +
+        '<span class="spk-sub">' + lista.length + ' speaker · ' + conta.confermato + ' confermati · ' + conta.trattativa + ' in trattativa · ' + conta.ipotesi + ' ipotesi</span></div>' +
+      '<div class="spk-card-body">' +
+        '<div class="spk-grid">' +
+          '<div class="spk-campo"><label>' + (DUE_GIORNI ? 'Giornate' : 'Giornata') + '</label><div class="spk-date">' +
+            (DUE_GIORNI ? '<span>G1</span>' : '') + '<input class="spk-in" type="date" data-ed="data1" value="' + esc(ed.data1) + '">' +
+            (DUE_GIORNI ? '<span>G2</span><input class="spk-in" type="date" data-ed="data2" value="' + esc(ed.data2) + '">' : '') +
+          '</div></div>' +
+          '<div class="spk-campo"><label>Nome edizione</label><input class="spk-in" type="text" data-ed="nome" value="' + esc(ed.nome) + '" placeholder="Es. Il Coraggio di Guidare"></div>' +
+          '<div class="spk-campo spk-spunto"><label>Tema OSM Nazionale (spunto)</label><input class="spk-in" type="text" data-ed="temaOsm" value="' + esc(ed.temaOsm) + '" placeholder="Tema generale indicato da OSM"><div class="spk-aiuto">Solo come spunto: il nome dell\'edizione resta quello scelto da noi.</div></div>' +
+        '</div>' +
+        '<div class="spk-campo" style="margin-top:14px;"><label>Note edizione</label><textarea class="spk-ta" data-ed="note" rows="2" placeholder="Note generali sull\'edizione">' + esc(ed.note) + '</textarea></div>' +
+        '<div class="spk-titolo-sez"><span>Speaker</span><button class="btn btn-primary" type="button" data-azione="aggiungi-speaker" style="padding:7px 14px;font-size:0.82rem;">+ Aggiungi speaker</button></div>' +
+        tabella +
+      '</div>';
+  }
+
+  // ---------- Carica calendario ----------
+  var MESI_RX = /(gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)\b/i;
+  function indiceMese(parola) {
+    var p = parola.toLowerCase().slice(0, 3);
+    return ['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'].indexOf(p);
+  }
+  function iso(a, m, g) {
+    var d = new Date(a, m, g);
+    if (d.getFullYear() !== a || d.getMonth() !== m || d.getDate() !== g) return '';
+    return a + '-' + String(m + 1).padStart(2, '0') + '-' + String(g).padStart(2, '0');
+  }
+  function applicaImport() {
+    var testo = document.getElementById('spk-import-testo').value || '';
+    var fatte = 0, scartate = [];
+    testo.split(/\r?\n/).forEach(function(riga) {
+      var r = riga.trim();
+      if (!r) return;
+      var mm = MESI_RX.exec(r);
+      if (!mm) { scartate.push(r); return; }
+      var mese = indiceMese(mm[1]);
+      var ya = /\b(20\d{2})\b/.exec(r);
+      var anno = ya ? parseInt(ya[1], 10) : annoScelto;
+      var senzaAnno = r.replace(/\b20\d{2}\b/g, ' ');
+      var giorni = (senzaAnno.match(/\b\d{1,2}\b/g) || []).map(Number).filter(function(n) { return n >= 1 && n <= 31; });
+      if (!giorni.length) { scartate.push(r); return; }
+      var d1 = iso(anno, mese, giorni[0]);
+      if (!d1) { scartate.push(r); return; }
+      var ed = edizione(MESI[mese] + ' ' + anno);
+      ed.data1 = d1;
+      if (DUE_GIORNI) {
+        var d2 = giorni[1] ? iso(anno, mese, giorni[1]) : '';
+        if (!d2) { var x = new Date(anno, mese, giorni[0] + 1); d2 = iso(x.getFullYear(), x.getMonth(), x.getDate()); }
+        ed.data2 = d2;
+      }
+      fatte++;
+      if (anno !== annoScelto && fatte === 1) annoScelto = anno;
+    });
+    if (!fatte) { alert('Nessuna data riconosciuta. Scrivi una riga per edizione, ad esempio: ' + (DUE_GIORNI ? '21-22 Gennaio 2027' : '21 Gennaio 2027')); return; }
+    salva();
+    document.getElementById('spk-import').classList.remove('aperto');
+    renderSpeaker();
+    avvisa('Calendario caricato: ' + fatte + ' edizioni');
+    if (scartate.length) alert('Queste righe non sono state riconosciute e sono state saltate:\n\n' + scartate.join('\n'));
+  }
+
+  // ---------- Eventi (tutti con data-*, nessun dato dentro onclick) ----------
+  var pagina = document.getElementById('page-speaker');
+  if (pagina) {
+    pagina.addEventListener('click', function(ev) {
+      var el = ev.target.closest('[data-azione]');
+      if (!el || !pagina.contains(el)) return;
+      var az = el.dataset.azione;
+      var nomeEd = MESI[meseScelto] + ' ' + annoScelto;
+      if (az === 'scegli-mese') {
+        meseScelto = parseInt(el.dataset.mese, 10);
+        renderCalendario(); renderDettaglio();
+        var det = document.getElementById('spk-dettaglio');
+        if (det && det.scrollIntoView) det.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else if (az === 'apri-import') {
+        var box = document.getElementById('spk-import');
+        var ta = document.getElementById('spk-import-testo');
+        if (!ta.value && CALENDARIO_PROPOSTO) ta.value = CALENDARIO_PROPOSTO;
+        box.classList.toggle('aperto');
+        if (box.classList.contains('aperto')) ta.focus();
+      } else if (az === 'chiudi-import') {
+        document.getElementById('spk-import').classList.remove('aperto');
+      } else if (az === 'applica-import') {
+        applicaImport();
+      } else if (az === 'aggiungi-speaker') {
+        var ed = edizione(nomeEd);
+        ed.lista.push({ id: nuovoId(), nome: '', azienda: '', argomento: '', giorno: 'G1', dalle: '', alle: '', stato: 'ipotesi', note: '' });
+        salva();
+        renderCalendario(); renderDettaglio();
+        var campi = document.querySelectorAll('#spk-dettaglio input[data-campo="nome"]');
+        for (var i = 0; i < campi.length; i++) { if (!campi[i].value) { campi[i].focus(); break; } }
+      } else if (az === 'elimina-speaker') {
+        var e2 = edizione(nomeEd);
+        var sp = e2.lista.filter(function(s) { return s.id === el.dataset.id; })[0];
+        if (!sp) return;
+        if (!confirm('Eliminare lo speaker ' + (sp.nome || 'senza nome') + ' da ' + nomeEd + '?')) return;
+        e2.lista = e2.lista.filter(function(s) { return s.id !== el.dataset.id; });
+        salva();
+        renderCalendario(); renderDettaglio();
+      }
+    });
+
+    pagina.addEventListener('change', function(ev) {
+      var el = ev.target;
+      if (el.id === 'spk-anno') {
+        annoScelto = parseInt(el.value, 10);
+        renderCalendario(); renderDettaglio();
+        return;
+      }
+      var nomeEd = MESI[meseScelto] + ' ' + annoScelto;
+      if (el.dataset.ed) {
+        var ed = edizione(nomeEd);
+        ed[el.dataset.ed] = el.value.trim ? el.value.trim() : el.value;
+        if (DUE_GIORNI && el.dataset.ed === 'data1' && el.value && !ed.data2) {
+          var p = el.value.split('-'); var x = new Date(+p[0], +p[1] - 1, +p[2] + 1);
+          ed.data2 = iso(x.getFullYear(), x.getMonth(), x.getDate());
+          renderDettaglio();
+        }
+        salva();
+        renderCalendario();
+        return;
+      }
+      if (el.dataset.campo && el.dataset.id) {
+        var e2 = edizione(nomeEd);
+        var sp = e2.lista.filter(function(s) { return s.id === el.dataset.id; })[0];
+        if (!sp) return;
+        sp[el.dataset.campo] = (el.tagName === 'TEXTAREA') ? el.value : el.value.trim();
+        salva();
+        renderCalendario();
+        // Giorno e stato cambiano ordine e conteggi: ridisegno subito il dettaglio.
+        // Per gli orari aspetto che si esca dai campi orario, così si può passare da "dalle" ad "alle" senza perdere il cursore.
+        if (el.dataset.campo === 'giorno' || el.dataset.campo === 'stato') renderDettaglio();
+        else if (el.dataset.campo === 'dalle' || el.dataset.campo === 'alle') orariDaRidisegnare = true;
+      }
+    });
+
+    var orariDaRidisegnare = false;
+    pagina.addEventListener('focusout', function() {
+      if (!orariDaRidisegnare) return;
+      setTimeout(function() {
+        var a = document.activeElement;
+        if (a && a.dataset && (a.dataset.campo === 'dalle' || a.dataset.campo === 'alle')) return;
+        orariDaRidisegnare = false;
+        renderDettaglio();
+      }, 0);
+    });
+  }
+})();
+</script>
+
 </body>
 </html>
 
