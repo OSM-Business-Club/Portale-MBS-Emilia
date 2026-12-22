@@ -10498,6 +10498,320 @@ function _downloadFallback(blob, filename) {
 })();
 </script>
 <!-- ===== FINE MODULO COMUNE FATTURAZIONE ===== -->
+<!-- ===== MODULO COMUNE AB / MBS MANAGER / MBS EMILIA (2026-12-22): CLIENTI FERMI ===== -->
+<!-- Pulsante "Clienti fermi" in Gestione Clienti: documento con tutti e soli i clienti in anagrafica
+     NON iscritti alla Scuola nell'edizione scelta, ordinato per partner, consulente e azienda.
+     Non iscritto = l'azienda non è iscritta all'edizione, oppure il cliente è escluso (spunta tolta).
+     Il blocco è identico nei tre portali: si modifica una volta e si ricopia uguale. -->
+<style>
+  .cf-ov { position:fixed; inset:0; background:rgba(0,0,0,0.62); display:none; z-index:9998; overflow-y:auto; padding:22px 16px 40px; }
+  .cf-ov.show { display:block; }
+  .cf-barra { max-width:1000px; margin:0 auto 14px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:var(--card-bg, #14213d); border:1px solid var(--card-border, rgba(255,255,255,0.12)); border-radius:10px; padding:12px 14px; color:var(--testo-chiaro, #fff); }
+  .cf-barra label { font-size:0.75rem; font-weight:600; color:var(--testo-muted); text-transform:uppercase; letter-spacing:0.07em; }
+  .cf-barra select { background:var(--input-bg); border:1px solid var(--input-border); color:var(--testo-chiaro); padding:8px 12px; border-radius:8px; font-size:0.85rem; outline:none; }
+  .cf-barra select option { color:#1a1a1a; }
+  .cf-barra .cf-azioni { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
+  .cf-barra .btn { padding:8px 14px; font-size:0.82rem; }
+  .cf-header-azioni { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+
+  .fatt-doc .cf-riepilogo { display:flex; gap:22px; flex-wrap:wrap; margin:-4px 0 16px; font-size:11.5px; color:#6b7080; }
+  .fatt-doc .cf-riepilogo b { color:#1f2430; font-size:15px; margin-right:4px; }
+  .fatt-doc tbody tr.cf-partner td, .fatt-doc tbody tr.cf-partner:hover td { background:#eceef4; color:var(--bf-acc); font-weight:800; font-size:12.5px; text-transform:uppercase; letter-spacing:0.04em; padding:9px 10px; border-bottom:none; }
+  .fatt-doc tbody tr.cf-consulente td, .fatt-doc tbody tr.cf-consulente:hover td { background:#f6f7fa; color:#1f2430; font-weight:700; padding:7px 10px 7px 22px; border-bottom:1px solid #e7e8ee; }
+  .fatt-doc tbody tr.cf-partner td span, .fatt-doc tbody tr.cf-consulente td span { font-weight:500; color:#8a8f9c; text-transform:none; letter-spacing:0; font-size:10.5px; margin-left:8px; }
+  .fatt-doc tbody tr.cf-cliente td, .fatt-doc tbody tr.cf-cliente:nth-child(even) td { background:#fff; font-size:12.5px; }
+  .fatt-doc tbody tr.cf-cliente td:first-child { padding-left:22px; }
+  .fatt-doc tbody tr.cf-prima-az td { border-top:1px solid #d5d8e1; }
+  .fatt-doc td.cf-az { font-weight:600; color:#1f2430; }
+  .fatt-doc td.cf-az-vuota { color:transparent; }
+  .fatt-doc td.cf-mai { color:#b0b4bf; font-style:italic; }
+  .fatt-doc td.cf-nota { font-size:10.5px; color:#8a8f9c; }
+  .fatt-doc.fatt-stampa tbody tr.cf-partner td { font-size:10.5px; padding:7px 6px; }
+  .fatt-doc.fatt-stampa tbody tr.cf-consulente td { font-size:10px; padding:5px 6px 5px 16px; }
+  .fatt-doc.fatt-stampa tbody tr.cf-cliente td { font-size:10px; }
+  .fatt-doc.fatt-stampa tbody tr.cf-cliente td:first-child { padding-left:16px; }
+  .fatt-doc.fatt-stampa td.cf-nota { font-size:9px; }
+</style>
+
+<div class="cf-ov" id="cf-overlay">
+  <div class="cf-barra">
+    <label for="cf-edizione">Edizione</label>
+    <select id="cf-edizione"></select>
+    <div class="cf-azioni">
+      <button class="btn btn-outline" id="cf-btn-stampa" type="button">&#128424; Stampa</button>
+      <button class="btn btn-primary" id="cf-btn-pdf" type="button">&#11015; Scarica PDF</button>
+      <button class="btn btn-outline" id="cf-btn-excel" type="button">&#11015; Scarica Excel</button>
+      <button class="btn btn-ghost" id="cf-btn-chiudi" type="button">&#10005; Chiudi</button>
+    </div>
+  </div>
+  <div class="fatt-doc" id="cf-doc"></div>
+</div>
+
+<script>
+(function() {
+  var SESS_KEY = (typeof AUTH_KEYS !== 'undefined' && AUTH_KEYS.session) ? AUTH_KEYS.session : '';
+  var PROGETTO = SESS_KEY.indexOf('ab_') === 0 ? 'Academy Beauty'
+               : SESS_KEY.indexOf('mbsm_') === 0 ? 'MBS Manager'
+               : SESS_KEY.indexOf('mbse_') === 0 ? 'MBS Emilia' : 'Portale OSM';
+
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function cmp(a, b) { return String(a || '').localeCompare(String(b || ''), 'it', { sensitivity: 'base' }); }
+  function plurale(n, uno, tanti) { return n + ' ' + (n === 1 ? uno : tanti); }
+
+  // ---------- Pulsante in Gestione Clienti ----------
+  var btnPartner = document.querySelector('#page-clienti .section-header > button.btn-primary');
+  if (btnPartner && !document.getElementById('cf-btn-apri')) {
+    var gruppo = document.createElement('div');
+    gruppo.className = 'cf-header-azioni';
+    btnPartner.parentNode.insertBefore(gruppo, btnPartner);
+    var b = document.createElement('button');
+    b.className = 'btn btn-outline';
+    b.id = 'cf-btn-apri';
+    b.type = 'button';
+    b.title = 'Documento con i clienti in anagrafica non iscritti alla Scuola';
+    b.textContent = 'Clienti fermi';
+    gruppo.appendChild(b);
+    gruppo.appendChild(btnPartner);
+  }
+
+  // ---------- Logo (stesso criterio della Fatturazione) ----------
+  var _logoCache = {};
+  function logoSrc() {
+    var best = null, bestW = 0;
+    document.querySelectorAll('img[src^="data:image"], img.logo-img').forEach(function(img) {
+      if (img.closest && (img.closest('#cf-overlay') || img.closest('#page-fatturazione'))) return;
+      var w = img.naturalWidth || 0;
+      if (w > bestW) { bestW = w; best = img; }
+    });
+    if (!best) return '';
+    var src = best.getAttribute('src');
+    if (_logoCache[src]) return _logoCache[src];
+    try {
+      var w = best.naturalWidth, h = best.naturalHeight;
+      var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      var cx = cv.getContext('2d'); cx.drawImage(best, 0, 0);
+      var px = cx.getImageData(0, 0, w, h).data;
+      var x0 = w, y0 = h, x1 = -1, y1 = -1;
+      for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+        var k = (y * w + x) * 4;
+        var vuoto = px[k + 3] < 20 || (px[k] > 245 && px[k + 1] > 245 && px[k + 2] > 245);
+        if (!vuoto) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      }
+      if (x1 < 0) return (_logoCache[src] = src);
+      var out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+      out.getContext('2d').drawImage(cv, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+      return (_logoCache[src] = out.toDataURL('image/png'));
+    } catch (e) { return (_logoCache[src] = src); }
+  }
+
+  // ---------- Dati ----------
+  function iscritta(az, ed) { return typeof isIscrittaInEdizione === 'function' ? !!isIscrittaInEdizione(az, ed) : false; }
+
+  // Ultima edizione (prima di quella scelta) in cui l'azienda era iscritta
+  function ultimaIscrizione(az, edizione) {
+    var eds = state.edizioni || [];
+    var idx = eds.indexOf(edizione);
+    for (var i = (idx < 0 ? eds.length : idx) - 1; i >= 0; i--) if (iscritta(az, eds[i])) return eds[i];
+    return '';
+  }
+
+  /* Gruppi ordinati: [{ partner, consulenti: [{ nome, righe: [{ azienda, cliente, cognome, ultima, nota }] }] }] */
+  function datiClientiFermi(edizione) {
+    var mappa = {};
+    (state.partners || []).forEach(function(p) {
+      (p.consulenti || []).forEach(function(c) {
+        (c.aziende || []).forEach(function(az) {
+          var aziendaIscritta = iscritta(az, edizione);
+          var persone = az.persone || [];
+          var righe = [];
+          var ultima = aziendaIscritta ? edizione : ultimaIscrizione(az, edizione);
+          if (!aziendaIscritta && persone.length === 0) {
+            righe.push({ azienda: az.name || '', cliente: '', cognome: '', ultima: ultima, nota: 'Nessun nominativo in anagrafica' });
+          }
+          persone.forEach(function(pe) {
+            if (aziendaIscritta && pe.iscritta !== false) return; // iscritto alla Scuola: non è un cliente fermo
+            righe.push({
+              azienda: az.name || '',
+              cliente: ((pe.nome || '') + ' ' + (pe.cognome || '')).trim(),
+              cognome: pe.cognome || pe.nome || '',
+              ultima: ultima,
+              nota: aziendaIscritta ? 'Azienda iscritta, cliente escluso dalle iscrizioni' : ''
+            });
+          });
+          if (!righe.length) return;
+          var kp = (p.name || '').trim() || '—', kc = (c.name || '').trim() || '—';
+          if (!mappa[kp]) mappa[kp] = {};
+          if (!mappa[kp][kc]) mappa[kp][kc] = [];
+          Array.prototype.push.apply(mappa[kp][kc], righe);
+        });
+      });
+    });
+    return Object.keys(mappa).sort(cmp).map(function(kp) {
+      return {
+        partner: kp,
+        consulenti: Object.keys(mappa[kp]).sort(cmp).map(function(kc) {
+          var righe = mappa[kp][kc].sort(function(a, b) { return cmp(a.azienda, b.azienda) || cmp(a.cognome, b.cognome) || cmp(a.cliente, b.cliente); });
+          return { nome: kc, righe: righe };
+        })
+      };
+    });
+  }
+
+  function edizioneScelta() {
+    var sel = document.getElementById('cf-edizione');
+    return sel && sel.value ? sel.value : state.edition;
+  }
+  function nomeFile(ext) {
+    var d = new Date();
+    var data = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    return data + '_clienti-fermi-' + (PROGETTO + '-' + edizioneScelta()).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.' + ext;
+  }
+
+  // ---------- Documento ----------
+  function disegna() {
+    var edizione = edizioneScelta();
+    var gruppi = datiClientiFermi(edizione);
+    var nClienti = 0, aziende = {}, nConsulenti = 0;
+    gruppi.forEach(function(g) { g.consulenti.forEach(function(c) {
+      nConsulenti++;
+      c.righe.forEach(function(r) { if (r.cliente) nClienti++; aziende[g.partner + '|' + c.nome + '|' + r.azienda] = 1; });
+    }); });
+    var nAziende = Object.keys(aziende).length;
+    var oggi = new Date().toLocaleDateString('it-IT', { day: '2-digit', month: 'long', year: 'numeric' });
+    var logo = logoSrc();
+
+    var html = '<div class="fatt-doc-head">' +
+        '<div style="display:flex;align-items:center;gap:16px;">' +
+          (logo ? '<img src="' + esc(logo) + '" alt="">' : '') +
+          '<div><div class="fatt-doc-kicker">' + esc(PROGETTO) + '</div><div class="fatt-doc-title">Clienti fermi</div></div>' +
+        '</div>' +
+        '<div class="fatt-doc-meta">Non iscritti all\'edizione<br><b>' + esc(edizione) + '</b><br>Generato il ' + esc(oggi) + '</div>' +
+      '</div>';
+    html += '<div class="cf-riepilogo"><span><b>' + nClienti + '</b>' + (nClienti === 1 ? 'cliente' : 'clienti') + '</span>' +
+      '<span><b>' + nAziende + '</b>' + (nAziende === 1 ? 'azienda' : 'aziende') + '</span>' +
+      '<span><b>' + nConsulenti + '</b>' + (nConsulenti === 1 ? 'consulente' : 'consulenti') + '</span></div>';
+
+    if (!gruppi.length) {
+      html += '<div class="fatt-doc-vuoto">Tutti i clienti in anagrafica risultano iscritti a questa edizione.</div>';
+    } else {
+      html += '<table><thead><tr><th>Cliente</th><th>Azienda</th><th>Ultima iscrizione azienda</th><th>Note</th></tr></thead><tbody>';
+      gruppi.forEach(function(g) {
+        var tot = g.consulenti.reduce(function(s, c) { return s + c.righe.filter(function(r) { return r.cliente; }).length; }, 0);
+        html += '<tr class="cf-partner"><td colspan="4">' + esc(g.partner) + '<span>' + plurale(tot, 'cliente', 'clienti') + '</span></td></tr>';
+        g.consulenti.forEach(function(c) {
+          var n = c.righe.filter(function(r) { return r.cliente; }).length;
+          html += '<tr class="cf-consulente"><td colspan="4">' + esc(c.nome) + '<span>' + plurale(n, 'cliente', 'clienti') + '</span></td></tr>';
+          var prec = null;
+          c.righe.forEach(function(r) {
+            var nuova = r.azienda !== prec;
+            prec = r.azienda;
+            html += '<tr class="cf-cliente' + (nuova ? ' cf-prima-az' : '') + '">' +
+              '<td class="nome">' + (r.cliente ? esc(r.cliente) : '—') + '</td>' +
+              '<td class="cf-az' + (nuova ? '' : ' cf-az-vuota') + '">' + esc(r.azienda || '—') + '</td>' +
+              '<td' + (r.ultima ? '' : ' class="cf-mai"') + '>' + esc(r.ultima || 'Mai iscritta') + '</td>' +
+              '<td class="cf-nota">' + esc(r.nota) + '</td></tr>';
+          });
+        });
+      });
+      html += '</tbody></table>';
+    }
+    html += '<div class="fatt-doc-foot"><span>' + esc(PROGETTO) + ' &mdash; Clienti fermi</span><span>Dati da Gestione Clienti</span></div>';
+    document.getElementById('cf-doc').innerHTML = html;
+  }
+
+  function apri() {
+    var sel = document.getElementById('cf-edizione');
+    var corrente = state.edition;
+    var eds = (state.edizioni || []).slice();
+    if (corrente && eds.indexOf(corrente) < 0) eds.push(corrente);
+    sel.innerHTML = eds.map(function(e) { return '<option value="' + esc(e) + '"' + (e === corrente ? ' selected' : '') + '>' + esc(e) + '</option>'; }).join('');
+    disegna();
+    document.getElementById('cf-overlay').classList.add('show');
+    document.getElementById('cf-overlay').scrollTop = 0;
+  }
+  function chiudi() { document.getElementById('cf-overlay').classList.remove('show'); }
+
+  // ---------- Stampa, PDF, Excel ----------
+  function cssDocumento() {
+    var acc = getComputedStyle(document.documentElement).getPropertyValue('--bf-acc').trim() || '#b3468d';
+    var css = '';
+    for (var i = 0; i < document.styleSheets.length; i++) {
+      try {
+        var rules = document.styleSheets[i].cssRules;
+        for (var j = 0; j < rules.length; j++) if (rules[j].cssText.indexOf('.fatt-doc') >= 0) css += rules[j].cssText + '\n';
+      } catch (e) {}
+    }
+    return ':root{--bf-acc:' + acc + ';}' + css +
+      '@page{size:A4;margin:12mm;} body{margin:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;} .fatt-doc{box-shadow:none;border-radius:0;padding:0;max-width:none;}';
+  }
+
+  function stampa() {
+    var doc = document.getElementById('cf-doc');
+    var fr = document.createElement('iframe');
+    fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+    document.body.appendChild(fr);
+    var d = fr.contentWindow.document;
+    d.open();
+    d.write('<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"><title>' + esc(nomeFile('pdf').replace('.pdf', '')) + '</title><style>' + cssDocumento() + '</style></head><body><div class="fatt-doc fatt-stampa">' + doc.innerHTML + '</div></body></html>');
+    d.close();
+    setTimeout(function() {
+      fr.contentWindow.focus();
+      fr.contentWindow.print();
+      setTimeout(function() { fr.remove(); }, 1500);
+    }, 400);
+  }
+
+  function scaricaPdf() {
+    if (typeof html2pdf === 'undefined') {
+      if (typeof toast === 'function') toast('Download PDF non disponibile: si apre la stampa, scegli "Salva come PDF"');
+      return stampa();
+    }
+    var clone = document.getElementById('cf-doc').cloneNode(true);
+    clone.removeAttribute('id');
+    clone.classList.add('fatt-stampa');
+    clone.style.cssText = 'box-shadow:none;border-radius:0;max-width:none;width:180mm;padding:0;margin:0;box-sizing:border-box;';
+    var box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:-10000px;top:0;background:#fff;';
+    box.appendChild(clone);
+    document.body.appendChild(box);
+    html2pdf().set({
+      margin: [12, 10, 12, 10],
+      filename: nomeFile('pdf'),
+      image: { type: 'jpeg', quality: 0.97 },
+      html2canvas: { scale: 2, backgroundColor: '#ffffff' },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak: { mode: ['css', 'legacy'], avoid: 'tr' }
+    }).from(clone).save().then(function() { box.remove(); }, function() { box.remove(); });
+  }
+
+  function scaricaExcel() {
+    var q = function(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+    var linee = [['Partner', 'Consulente', 'Azienda', 'Cliente', 'Ultima iscrizione azienda', 'Note'].map(q).join(';')];
+    datiClientiFermi(edizioneScelta()).forEach(function(g) { g.consulenti.forEach(function(c) { c.righe.forEach(function(r) {
+      linee.push([g.partner, c.nome, r.azienda, r.cliente, r.ultima || 'Mai iscritta', r.nota].map(q).join(';'));
+    }); }); });
+    var blob = new Blob(['\ufeff' + linee.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = nomeFile('csv');
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function() { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
+  // ---------- Eventi ----------
+  var bApri = document.getElementById('cf-btn-apri');
+  if (bApri) bApri.addEventListener('click', apri);
+  document.getElementById('cf-edizione').addEventListener('change', disegna);
+  document.getElementById('cf-btn-stampa').addEventListener('click', stampa);
+  document.getElementById('cf-btn-pdf').addEventListener('click', scaricaPdf);
+  document.getElementById('cf-btn-excel').addEventListener('click', scaricaExcel);
+  document.getElementById('cf-btn-chiudi').addEventListener('click', chiudi);
+  document.getElementById('cf-overlay').addEventListener('click', function(e) { if (e.target === this) chiudi(); });
+  document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && document.getElementById('cf-overlay').classList.contains('show')) chiudi(); });
+})();
+</script>
+<!-- ===== FINE MODULO COMUNE CLIENTI FERMI ===== -->
 
 <!-- ===== SCHEDA CLIENTE — OVERLAY HTML ===== -->
 <div id="scheda-cliente-overlay" class="scheda-cliente-overlay" style="display:none;" onclick="if(event.target===this)closeSchedaCliente()">
@@ -11124,6 +11438,19 @@ function generaSchedaCartellina(nome, cognome, azienda, consulente) {
   .spk-import textarea { min-height:190px; font-family:ui-monospace, Consolas, monospace; font-size:0.8rem; }
   .spk-scroll { overflow-x:auto; }
   .spk-del { padding:4px 9px !important; font-size:0.75rem !important; }
+  /* 2026-12-12: più persone nello stesso intervento + responsabili sportelli */
+  .spk-pers { display:flex; gap:6px; align-items:center; margin-bottom:6px; }
+  .spk-pers .spk-in { min-width:0; }
+  .spk-pers .spk-p-nome { flex:1.2; }
+  .spk-pers .spk-p-az { flex:1; }
+  .spk-x { background:none; border:none; color:var(--testo-muted); cursor:pointer; font-size:0.95rem; padding:2px 6px; line-height:1; }
+  .spk-x:hover { color:var(--danger); }
+  .spk-link { background:none; border:none; color:var(--rosa); font-size:0.76rem; font-weight:600; cursor:pointer; padding:2px 0; font-family:inherit; }
+  .spk-link:hover { text-decoration:underline; }
+  .spk-titolo-sez .spk-bottoni { display:flex; gap:8px; flex-wrap:wrap; }
+  .spk-titolo-sez .btn { padding:7px 14px; font-size:0.82rem; text-transform:none; letter-spacing:0; }
+  .spk-st-proposto { color:var(--oro); background:rgba(212,168,67,0.12); border-color:rgba(212,168,67,0.35); }
+  .spk-st-dafare { color:var(--danger); background:rgba(224,82,82,0.10); border-color:rgba(224,82,82,0.35); }
 </style>
 <script>
 (function() {
@@ -11140,6 +11467,15 @@ function generaSchedaCartellina(nome, cognome, azienda, consulente) {
     { v: 'trattativa', t: 'In trattativa' },
     { v: 'ipotesi',    t: 'Ipotesi' }
   ];
+  // Responsabili sportelli (2026-12-12)
+  var STATI_SPORTELLO = [
+    { v: 'confermato', t: 'Confermato' },
+    { v: 'proposto',   t: 'Da confermare' },
+    { v: 'dafare',     t: 'Da eleggere' }
+  ];
+  // Sportelli specialistici del Manuale Standard MBS (cap. 16); altri si aggiungono a mano
+  var SPORTELLI_STANDARD = ['Finance', 'Marketing', 'HR', 'Fiscal', 'Legal', 'Labor'];
+
   // Calendario già noto, proposto nel riquadro "Carica calendario" (si può cambiare prima di applicarlo)
   var CALENDARIO_PROPOSTO = DUE_GIORNI ? [
     '21-22 Gennaio 2027', '16-17 Febbraio 2027', '25-26 Marzo 2027', '20-21 Aprile 2027',
@@ -11156,7 +11492,11 @@ function generaSchedaCartellina(nome, cognome, azienda, consulente) {
   function avvisa(msg) { try { toast(msg); } catch (e) {} }
 
   // ---------- Dati ----------
-  // state.speaker = { edizioni: { 'Gennaio 2027': { nome, temaOsm, data1, data2, note, lista:[{id,nome,azienda,argomento,giorno,dalle,alle,stato,note}] } } }
+  // state.speaker = { edizioni: { 'Gennaio 2027': { nome, temaOsm, data1, data2, note,
+  //   lista:[{id,persone:[{id,nome,azienda}],nome,azienda,argomento,giorno,dalle,alle,stato,note}],
+  //   sportelli:[{id,sportello,responsabile,giorno,stato,note}] } } }
+  // Dal 2026-12-12 un intervento può avere più persone (persone[]); nome/azienda restano come
+  // riepilogo ("Rosa + Viglione") per compatibilità con i dati già salvati.
   function archivio() {
     if (!state.speaker || typeof state.speaker !== 'object') state.speaker = {};
     if (!state.speaker.edizioni || typeof state.speaker.edizioni !== 'object') state.speaker.edizioni = {};
@@ -11168,6 +11508,24 @@ function generaSchedaCartellina(nome, cognome, azienda, consulente) {
     if (!a[nome]) a[nome] = { nome: '', temaOsm: '', data1: '', data2: '', note: '', lista: [] };
     if (!Array.isArray(a[nome].lista)) a[nome].lista = [];
     return a[nome];
+  }
+
+  // Persone di un intervento: i dati vecchi (solo nome/azienda) diventano una persona sola
+  function personeDi(sp) {
+    if (!Array.isArray(sp.persone) || !sp.persone.length) {
+      sp.persone = [{ id: nuovoId(), nome: sp.nome || '', azienda: sp.azienda || '' }];
+    }
+    return sp.persone;
+  }
+  function sincronizzaNome(sp) {
+    var p = personeDi(sp);
+    sp.nome = p.map(function(x) { return x.nome; }).filter(Boolean).join(' + ');
+    sp.azienda = p.map(function(x) { return x.azienda; }).filter(Boolean).join(' · ');
+  }
+  function contaPersone(lista) {
+    return lista.reduce(function(n, sp) {
+      return n + (Array.isArray(sp.persone) && sp.persone.length ? sp.persone.filter(function(x) { return x.nome; }).length || 1 : 1);
+    }, 0);
   }
 
   function annoDi(nome) { var m = /(\d{4})\s*$/.exec(nome || ''); return m ? parseInt(m[1], 10) : null; }
@@ -11225,7 +11583,7 @@ function generaSchedaCartellina(nome, cognome, azienda, consulente) {
     var nb = document.createElement('button');
     nb.className = 'nav-btn';
     nb.id = 'nav-speaker';
-    nb.textContent = 'Speaker';
+    nb.textContent = 'Speaker e Sportelli';
     nb.setAttribute('onclick', "showPage('speaker')");
     navRif.parentNode.insertBefore(nb, navRif.nextSibling);
   }
@@ -11239,8 +11597,8 @@ function generaSchedaCartellina(nome, cognome, azienda, consulente) {
       '<div class="section-wrap">' +
         '<div class="section-header">' +
           '<div>' +
-            '<div class="section-title">Speaker <span>' + esc(PROGETTO) + '</span></div>' +
-            '<div class="section-subtitle">Calendario delle edizioni, nome dell\'edizione e speaker con fascia oraria e stato</div>' +
+            '<div class="section-title">Speaker e Sportelli <span>' + esc(PROGETTO) + '</span></div>' +
+            '<div class="section-subtitle">Calendario delle edizioni, nome dell\'edizione, speaker con fascia oraria e responsabili degli sportelli</div>' +
           '</div>' +
         '</div>' +
         '<div class="spk-toolbar">' +
@@ -11263,9 +11621,9 @@ function generaSchedaCartellina(nome, cognome, azienda, consulente) {
           '</div>' +
         '</div>' +
         '<div class="spk-card">' +
-          '<div class="spk-card-head"><h3 id="spk-cal-titolo">Calendario</h3><span class="spk-sub">Clicca su un mese per inserire nome dell\'edizione, tema OSM e speaker</span></div>' +
+          '<div class="spk-card-head"><h3 id="spk-cal-titolo">Calendario</h3><span class="spk-sub">Clicca su un mese per inserire nome dell\'edizione, tema OSM, speaker e responsabili sportelli</span></div>' +
           '<div class="spk-scroll"><table class="spk-tab spk-cal"><thead><tr>' +
-            '<th>Mese</th><th>' + (DUE_GIORNI ? 'Giornate' : 'Giornata') + '</th><th>Nome edizione</th><th>Tema OSM Nazionale <span style="text-transform:none;letter-spacing:0;font-weight:500;">(spunto)</span></th><th>Speaker</th>' +
+            '<th>Mese</th><th>' + (DUE_GIORNI ? 'Giornate' : 'Giornata') + '</th><th>Nome edizione</th><th>Tema OSM Nazionale <span style="text-transform:none;letter-spacing:0;font-weight:500;">(spunto)</span></th><th>Speaker</th><th>Sportelli</th>' +
           '</tr></thead><tbody id="spk-cal-body"></tbody></table></div>' +
         '</div>' +
         '<div class="spk-card" id="spk-dettaglio"></div>' +
@@ -11332,6 +11690,7 @@ function generaSchedaCartellina(nome, cognome, azienda, consulente) {
         '<td>' + (ed && ed.nome ? '<b>' + esc(ed.nome) + '</b>' : '<span class="spk-vuoto">—</span>') + '</td>' +
         '<td class="spk-muted">' + (ed && ed.temaOsm ? esc(ed.temaOsm) : '—') + '</td>' +
         '<td>' + (lista.length ? lista.map(chipSpeaker).join('') : '<span class="spk-vuoto">nessuno</span>') + '</td>' +
+        '<td>' + riepilogoSportelli(ed) + '</td>' +
       '</tr>';
     });
     document.getElementById('spk-cal-body').innerHTML = righe.join('');
@@ -11343,11 +11702,27 @@ function generaSchedaCartellina(nome, cognome, azienda, consulente) {
     '</select>';
   }
 
+  function riepilogoSportelli(ed) {
+    var sp = ed && Array.isArray(ed.sportelli) ? ed.sportelli : [];
+    if (!sp.length) return '<span class="spk-vuoto">—</span>';
+    var ok = sp.filter(function(s) { return s.stato === 'confermato'; }).length;
+    var cls = ok === sp.length ? 'confermato' : (sp.some(function(s) { return s.stato === 'dafare' || !s.responsabile; }) ? 'dafare' : 'proposto');
+    return '<span class="spk-chip spk-st-' + cls + '" title="Responsabili confermati">' + ok + '/' + sp.length + ' confermati</span>';
+  }
+
   function rigaSpeaker(sp, sovr) {
     var avviso = sovr[sp.id] ? '<div class="spk-avviso">Orario sovrapposto con: ' + esc(sovr[sp.id].join(', ')) + '</div>' : '';
+    var persone = personeDi(sp);
+    var celle = persone.map(function(p) {
+      return '<div class="spk-pers">' +
+        '<input class="spk-in spk-p-nome" type="text" data-campo="p-nome" data-id="' + esc(sp.id) + '" data-pid="' + esc(p.id) + '" value="' + esc(p.nome) + '" placeholder="Nome e cognome">' +
+        '<input class="spk-in spk-p-az" type="text" data-campo="p-azienda" data-id="' + esc(sp.id) + '" data-pid="' + esc(p.id) + '" value="' + esc(p.azienda) + '" placeholder="Azienda / ruolo">' +
+        (persone.length > 1 ? '<button class="spk-x" type="button" data-azione="elimina-persona" data-id="' + esc(sp.id) + '" data-pid="' + esc(p.id) + '" title="Togli questa persona">&#10005;</button>' : '') +
+      '</div>';
+    }).join('');
     return '<tr>' +
-      '<td style="min-width:200px;"><input class="spk-in" type="text" data-campo="nome" data-id="' + esc(sp.id) + '" value="' + esc(sp.nome) + '" placeholder="Nome e cognome"></td>' +
-      '<td style="min-width:160px;"><input class="spk-in" type="text" data-campo="azienda" data-id="' + esc(sp.id) + '" value="' + esc(sp.azienda) + '" placeholder="Azienda / ruolo"></td>' +
+      '<td style="min-width:360px;">' + celle +
+        '<button class="spk-link" type="button" data-azione="aggiungi-persona" data-id="' + esc(sp.id) + '">+ Aggiungi persona</button></td>' +
       '<td style="min-width:190px;"><input class="spk-in" type="text" data-campo="argomento" data-id="' + esc(sp.id) + '" value="' + esc(sp.argomento) + '" placeholder="Argomento dell\'intervento"></td>' +
       (DUE_GIORNI ? '<td style="min-width:132px;"><select class="spk-sel" data-campo="giorno" data-id="' + esc(sp.id) + '">' +
         '<option value="G1"' + ((sp.giorno || 'G1') === 'G1' ? ' selected' : '') + '>Giorno 1</option>' +
@@ -11364,7 +11739,7 @@ function generaSchedaCartellina(nome, cognome, azienda, consulente) {
   }
 
   function intestazioneSpeaker() {
-    return '<thead><tr><th>Speaker</th><th>Azienda / ruolo</th><th>Argomento</th>' + (DUE_GIORNI ? '<th>Giorno</th>' : '') +
+    return '<thead><tr><th>Speaker · azienda / ruolo</th><th>Argomento</th>' + (DUE_GIORNI ? '<th>Giorno</th>' : '') +
       '<th>Fascia oraria</th><th>Stato</th><th>Note</th><th></th></tr></thead>';
   }
 
@@ -11394,7 +11769,7 @@ function generaSchedaCartellina(nome, cognome, azienda, consulente) {
 
     box.innerHTML =
       '<div class="spk-card-head"><h3>' + esc(nomeEd) + '</h3>' +
-        '<span class="spk-sub">' + lista.length + ' speaker · ' + conta.confermato + ' confermati · ' + conta.trattativa + ' in trattativa · ' + conta.ipotesi + ' ipotesi</span></div>' +
+        '<span class="spk-sub">' + lista.length + (lista.length === 1 ? ' intervento' : ' interventi') + ' · ' + contaPersone(lista) + ' speaker · ' + conta.confermato + ' confermati · ' + conta.trattativa + ' in trattativa · ' + conta.ipotesi + ' ipotesi</span></div>' +
       '<div class="spk-card-body">' +
         '<div class="spk-grid">' +
           '<div class="spk-campo"><label>' + (DUE_GIORNI ? 'Giornate' : 'Giornata') + '</label><div class="spk-date">' +
@@ -11405,9 +11780,67 @@ function generaSchedaCartellina(nome, cognome, azienda, consulente) {
           '<div class="spk-campo spk-spunto"><label>Tema OSM Nazionale (spunto)</label><input class="spk-in" type="text" data-ed="temaOsm" value="' + esc(ed.temaOsm) + '" placeholder="Tema generale indicato da OSM"><div class="spk-aiuto">Solo come spunto: il nome dell\'edizione resta quello scelto da noi.</div></div>' +
         '</div>' +
         '<div class="spk-campo" style="margin-top:14px;"><label>Note edizione</label><textarea class="spk-ta" data-ed="note" rows="2" placeholder="Note generali sull\'edizione">' + esc(ed.note) + '</textarea></div>' +
-        '<div class="spk-titolo-sez"><span>Speaker</span><button class="btn btn-primary" type="button" data-azione="aggiungi-speaker" style="padding:7px 14px;font-size:0.82rem;">+ Aggiungi speaker</button></div>' +
+        '<div class="spk-titolo-sez"><span>Speaker</span><button class="btn btn-primary" type="button" data-azione="aggiungi-speaker" style="padding:7px 14px;font-size:0.82rem;">+ Aggiungi intervento</button></div>' +
         tabella +
+        sezioneSportelli(ed) +
       '</div>';
+  }
+
+  // ---------- Responsabili sportelli ----------
+  function edPrecedente() {
+    var m = meseScelto, a = annoScelto;
+    for (var i = 0; i < 12; i++) {
+      m--; if (m < 0) { m = 11; a--; }
+      var e = leggiEd(MESI[m] + ' ' + a);
+      if (e && Array.isArray(e.sportelli) && e.sportelli.length) return { nome: MESI[m] + ' ' + a, ed: e };
+    }
+    return null;
+  }
+
+  function selStatoSportello(s) {
+    return '<select class="spk-sel" data-scampo="stato" data-sid="' + esc(s.id) + '">' +
+      STATI_SPORTELLO.map(function(x) { return '<option value="' + x.v + '"' + (s.stato === x.v ? ' selected' : '') + '>' + x.t + '</option>'; }).join('') +
+    '</select>';
+  }
+
+  function rigaSportello(s) {
+    var g = s.giorno || 'entrambi';
+    return '<tr>' +
+      '<td style="min-width:150px;"><input class="spk-in" type="text" data-scampo="sportello" data-sid="' + esc(s.id) + '" value="' + esc(s.sportello) + '" placeholder="Es. Finance"></td>' +
+      '<td style="min-width:200px;"><input class="spk-in" type="text" data-scampo="responsabile" data-sid="' + esc(s.id) + '" value="' + esc(s.responsabile) + '" placeholder="Nome e cognome"></td>' +
+      (DUE_GIORNI ? '<td style="min-width:150px;"><select class="spk-sel" data-scampo="giorno" data-sid="' + esc(s.id) + '">' +
+        '<option value="entrambi"' + (g === 'entrambi' ? ' selected' : '') + '>Entrambi i giorni</option>' +
+        '<option value="G1"' + (g === 'G1' ? ' selected' : '') + '>Solo giorno 1</option>' +
+        '<option value="G2"' + (g === 'G2' ? ' selected' : '') + '>Solo giorno 2</option></select></td>' : '') +
+      '<td style="min-width:150px;">' + selStatoSportello(s) + '</td>' +
+      '<td style="min-width:200px;"><textarea class="spk-ta" rows="1" data-scampo="note" data-sid="' + esc(s.id) + '" placeholder="Note">' + esc(s.note) + '</textarea></td>' +
+      '<td><button class="btn btn-danger spk-del" type="button" data-azione="elimina-sportello" data-sid="' + esc(s.id) + '" title="Elimina sportello">&#10005;</button></td>' +
+    '</tr>';
+  }
+
+  function sezioneSportelli(ed) {
+    var lista = Array.isArray(ed.sportelli) ? ed.sportelli : [];
+    var conta = { confermato: 0, proposto: 0, dafare: 0 };
+    lista.forEach(function(s) { if (conta[s.stato] != null) conta[s.stato]++; });
+    var prec = edPrecedente();
+    var bottoni =
+      (mancantiStandard(lista).length ? '<button class="btn btn-outline" type="button" data-azione="sportelli-standard">Inserisci sportelli standard</button>' : '') +
+      (prec ? '<button class="btn btn-outline" type="button" data-azione="copia-sportelli" title="Copia sportelli e responsabili da ' + esc(prec.nome) + '">Copia da ' + esc(prec.nome) + '</button>' : '') +
+      '<button class="btn btn-primary" type="button" data-azione="aggiungi-sportello">+ Aggiungi sportello</button>';
+    var corpo = !lista.length
+      ? '<div class="spk-vuoto" style="padding:6px 0 2px;">Nessuno sportello per questa edizione. «Inserisci sportelli standard» crea ' + SPORTELLI_STANDARD.join(', ') + '.</div>'
+      : '<div class="spk-scroll"><table class="spk-tab"><thead><tr><th>Sportello</th><th>Responsabile</th>' + (DUE_GIORNI ? '<th>Presenza</th>' : '') +
+        '<th>Stato</th><th>Note</th><th></th></tr></thead><tbody>' + lista.map(rigaSportello).join('') + '</tbody></table></div>';
+    return '<div class="spk-titolo-sez"><span>Responsabili sportelli' +
+        (lista.length ? ' <span class="spk-muted" style="text-transform:none;letter-spacing:0;font-weight:500;">· ' + conta.confermato + ' confermati · ' + conta.proposto + ' da confermare · ' + conta.dafare + ' da eleggere</span>' : '') +
+      '</span><div class="spk-bottoni">' + bottoni + '</div></div>' + corpo;
+  }
+  function mancantiStandard(lista) {
+    var ci = lista.map(function(s) { return String(s.sportello || '').trim().toLowerCase(); });
+    return SPORTELLI_STANDARD.filter(function(n) { return ci.indexOf(n.toLowerCase()) < 0; });
+  }
+  function nuovoSportello(nome) {
+    return { id: nuovoId(), sportello: nome || '', responsabile: '', giorno: 'entrambi', stato: 'dafare', note: '' };
   }
 
   // ---------- Carica calendario ----------
@@ -11480,11 +11913,70 @@ function generaSchedaCartellina(nome, cognome, azienda, consulente) {
         applicaImport();
       } else if (az === 'aggiungi-speaker') {
         var ed = edizione(nomeEd);
-        ed.lista.push({ id: nuovoId(), nome: '', azienda: '', argomento: '', giorno: 'G1', dalle: '', alle: '', stato: 'ipotesi', note: '' });
+        ed.lista.push({ id: nuovoId(), persone: [{ id: nuovoId(), nome: '', azienda: '' }], nome: '', azienda: '', argomento: '', giorno: 'G1', dalle: '', alle: '', stato: 'ipotesi', note: '' });
         salva();
         renderCalendario(); renderDettaglio();
-        var campi = document.querySelectorAll('#spk-dettaglio input[data-campo="nome"]');
+        var campi = document.querySelectorAll('#spk-dettaglio input[data-campo="p-nome"]');
         for (var i = 0; i < campi.length; i++) { if (!campi[i].value) { campi[i].focus(); break; } }
+      } else if (az === 'aggiungi-persona') {
+        var eP = edizione(nomeEd);
+        var spP = eP.lista.filter(function(s) { return s.id === el.dataset.id; })[0];
+        if (!spP) return;
+        var nuova = { id: nuovoId(), nome: '', azienda: '' };
+        personeDi(spP).push(nuova);
+        salva();
+        renderDettaglio();
+        var cNuovo = document.querySelector('#spk-dettaglio input[data-campo="p-nome"][data-pid="' + nuova.id + '"]');
+        if (cNuovo) cNuovo.focus();
+      } else if (az === 'elimina-persona') {
+        var eQ = edizione(nomeEd);
+        var spQ = eQ.lista.filter(function(s) { return s.id === el.dataset.id; })[0];
+        if (!spQ) return;
+        var pers = personeDi(spQ);
+        var chi = pers.filter(function(p) { return p.id === el.dataset.pid; })[0];
+        if (!chi || pers.length < 2) return;
+        if (chi.nome && !confirm('Togliere ' + chi.nome + ' da questo intervento?')) return;
+        spQ.persone = pers.filter(function(p) { return p.id !== el.dataset.pid; });
+        sincronizzaNome(spQ);
+        salva();
+        renderCalendario(); renderDettaglio();
+      } else if (az === 'sportelli-standard') {
+        var eS = edizione(nomeEd);
+        if (!Array.isArray(eS.sportelli)) eS.sportelli = [];
+        mancantiStandard(eS.sportelli).forEach(function(n) { eS.sportelli.push(nuovoSportello(n)); });
+        salva();
+        renderCalendario(); renderDettaglio();
+      } else if (az === 'aggiungi-sportello') {
+        var eA = edizione(nomeEd);
+        if (!Array.isArray(eA.sportelli)) eA.sportelli = [];
+        var ns = nuovoSportello('');
+        eA.sportelli.push(ns);
+        salva();
+        renderCalendario(); renderDettaglio();
+        var cS = document.querySelector('#spk-dettaglio input[data-scampo="sportello"][data-sid="' + ns.id + '"]');
+        if (cS) cS.focus();
+      } else if (az === 'copia-sportelli') {
+        var prec = edPrecedente();
+        if (!prec) return;
+        var eC = edizione(nomeEd);
+        var gia = Array.isArray(eC.sportelli) && eC.sportelli.length;
+        if (gia && !confirm('Sostituire gli sportelli di ' + nomeEd + ' con quelli di ' + prec.nome + '?')) return;
+        // I responsabili vanno riconfermati ogni mese: arrivano come "Da confermare"
+        eC.sportelli = prec.ed.sportelli.map(function(s) {
+          return { id: nuovoId(), sportello: s.sportello || '', responsabile: s.responsabile || '', giorno: s.giorno || 'entrambi',
+                   stato: s.responsabile ? 'proposto' : 'dafare', note: '' };
+        });
+        salva();
+        renderCalendario(); renderDettaglio();
+        avvisa('Sportelli copiati da ' + prec.nome + ': da confermare');
+      } else if (az === 'elimina-sportello') {
+        var eD = edizione(nomeEd);
+        var sD = (eD.sportelli || []).filter(function(s) { return s.id === el.dataset.sid; })[0];
+        if (!sD) return;
+        if (!confirm('Eliminare lo sportello ' + (sD.sportello || 'senza nome') + (sD.responsabile ? ' (' + sD.responsabile + ')' : '') + ' da ' + nomeEd + '?')) return;
+        eD.sportelli = eD.sportelli.filter(function(s) { return s.id !== el.dataset.sid; });
+        salva();
+        renderCalendario(); renderDettaglio();
       } else if (az === 'elimina-speaker') {
         var e2 = edizione(nomeEd);
         var sp = e2.lista.filter(function(s) { return s.id === el.dataset.id; })[0];
@@ -11516,10 +12008,37 @@ function generaSchedaCartellina(nome, cognome, azienda, consulente) {
         renderCalendario();
         return;
       }
+      if (el.dataset.scampo && el.dataset.sid) {
+        var eS = edizione(nomeEd);
+        var sS = (eS.sportelli || []).filter(function(s) { return s.id === el.dataset.sid; })[0];
+        if (!sS) return;
+        sS[el.dataset.scampo] = (el.tagName === 'TEXTAREA') ? el.value : el.value.trim();
+        // Scritto il nome del responsabile su uno sportello "da eleggere": passa a "da confermare"
+        var statoCambiato = false;
+        if (el.dataset.scampo === 'responsabile' && sS.responsabile && sS.stato === 'dafare') { sS.stato = 'proposto'; statoCambiato = true; }
+        salva();
+        renderCalendario();
+        if (el.dataset.scampo === 'stato') { renderDettaglio(); return; }
+        if (statoCambiato) {
+          // Aggiorno solo il menu Stato della riga, senza ridisegnare: così il cursore resta dove si è spostato
+          var selS = document.querySelector('#spk-dettaglio select[data-scampo="stato"][data-sid="' + sS.id + '"]');
+          if (selS) selS.value = sS.stato;
+        }
+        return;
+      }
       if (el.dataset.campo && el.dataset.id) {
         var e2 = edizione(nomeEd);
         var sp = e2.lista.filter(function(s) { return s.id === el.dataset.id; })[0];
         if (!sp) return;
+        if (el.dataset.pid) {
+          var pp = personeDi(sp).filter(function(p) { return p.id === el.dataset.pid; })[0];
+          if (!pp) return;
+          pp[el.dataset.campo === 'p-nome' ? 'nome' : 'azienda'] = el.value.trim();
+          sincronizzaNome(sp);
+          salva();
+          renderCalendario();
+          return;
+        }
         sp[el.dataset.campo] = (el.tagName === 'TEXTAREA') ? el.value : el.value.trim();
         salva();
         renderCalendario();
